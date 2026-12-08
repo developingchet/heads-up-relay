@@ -24,7 +24,7 @@ claude --plugin-dir .
 claude plugin validate --strict .
 claude plugin test .
 npm ci --prefix tests
-node --test tests/note.fuzz.js tests/reviewer-facts.test.mjs tests/upstream-check.test.mjs
+node --test tests/note.fuzz.js tests/reviewer-facts.test.mjs tests/upstream-check.test.mjs tests/reactions.test.mjs
 node scripts/reviewer-facts.mjs <build> --baseline .github/reviewer-facts.json
 node scripts/reactions.mjs <session id or path to its .jsonl>
 ```

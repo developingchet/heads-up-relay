@@ -10,6 +10,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { cleanText } from '../hooks/note.ts'
 
 const RELAY = 'heads-up-relay'
@@ -53,8 +54,26 @@ const blocksOf = entry => {
   return Array.isArray(content) ? content : []
 }
 
-const isNote = entry =>
+/**
+ * A row holding a note the relay added. Claude Code 2.1.326 and later record it as an attachment of type
+ * plugin_note; earlier releases wrote a hidden user row with a plugin origin.
+ */
+const isAttachmentNote = entry =>
+  entry.type === 'attachment' && entry.attachment?.type === 'plugin_note' && entry.attachment?.plugin === RELAY
+
+const isUserRowNote = entry =>
   entry.type === 'user' && entry.isMeta === true && entry.origin?.kind === 'plugin' && entry.origin?.name === RELAY
+
+export const isNote = entry => isAttachmentNote(entry) || isUserRowNote(entry)
+
+/** The text the relay sent, whichever form the row takes. */
+function sentText(entry) {
+  if (isAttachmentNote(entry)) {
+    const content = entry.attachment.content
+    return Array.isArray(content) ? content.filter(part => typeof part === 'string').join('\n') : String(content ?? '')
+  }
+  return blocksOf(entry).find(block => block.type === 'text')?.text ?? ''
+}
 
 /** A prompt the person typed: a user row that is neither hidden nor a tool result. */
 const isTypedPrompt = entry =>
@@ -65,8 +84,8 @@ const isTypedPrompt = entry =>
   !blocksOf(entry).some(block => block.type === 'tool_result')
 
 /** The note's own text, from inside the fence the relay puts it in. */
-function noteText(entry) {
-  const text = printable(blocksOf(entry).find(block => block.type === 'text')?.text ?? '')
+export function noteText(entry) {
+  const text = printable(sentText(entry))
   const lines = text.split('\n')
   const open = lines.findIndex(line => /^`{3,}text$/.test(line))
   if (open === -1) return text
@@ -132,9 +151,11 @@ function main(argv) {
   }
 }
 
-try {
-  main(process.argv.slice(2))
-} catch (error) {
-  process.stderr.write(`reactions: ${error instanceof Error ? error.message : String(error)}\n`)
-  process.exit(1)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main(process.argv.slice(2))
+  } catch (error) {
+    process.stderr.write(`reactions: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.exit(1)
+  }
 }
