@@ -2,6 +2,9 @@
 
 ## 0.0.8 - 2026-12-08
 
+- `scripts/reactions.mjs` finds notes again. Claude Code 2.1.326 and later record a relayed note as an
+  `attachment` row of type `plugin_note`, which the script did not read, so it listed no notes; it now reads
+  that form and the hidden user row of earlier releases.
 - Checked against Claude Code 2.1.337, the `latest` release, which CI now runs and the release baseline is
   read from. The relay itself is unchanged.
 - 2.1.339, on the `next` tag, carries its hooks modules compiled, without their source, so the release check

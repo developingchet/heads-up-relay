@@ -20,7 +20,7 @@ working commands and boundaries. Usage questions belong in [SUPPORT.md](SUPPORT.
 
    ```sh
    npm ci --prefix tests
-   node --test tests/note.fuzz.js tests/reviewer-facts.test.mjs tests/upstream-check.test.mjs
+   node --test tests/note.fuzz.js tests/reviewer-facts.test.mjs tests/upstream-check.test.mjs tests/reactions.test.mjs
    ```
 
 4. A change to how notes are read, held or appended also needs a check in a live session where the You should
