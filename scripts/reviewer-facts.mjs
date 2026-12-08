@@ -11,6 +11,11 @@
 // Builds of one release on several platforms give one baseline: their facts
 // must agree, except the tags a note's escaping leaves open, which are joined.
 //
+// From 2.1.339 a build carries its hooks modules compiled to bytecode, with
+// their strings in one pool and no source. The facts about the reviewer's
+// code cannot be read from such a build, so it gives only `moduleSource:
+// false`, the relied-on names it no longer holds, and the closing tags.
+//
 // Exit codes: 0 facts match the baseline (or were printed), 3 they differ,
 // 1 the build could not be read.
 
@@ -29,6 +34,23 @@ export const MODULE_GAP = 100_000
 /** How far either side of the stored note to look for the reviewer's store calls. */
 const SEARCH_SPAN = 1_000_000
 
+/**
+ * The names the relay reads from the reviewer's storage (`hooks/note.ts`, and
+ * the store keys `hooks/register.ts` knows), and the reviewer's own name. A
+ * build holds each as a string whether its modules are source or compiled, so
+ * one the build lacks was renamed or dropped; one it holds may still be used
+ * elsewhere, so this reads only absence.
+ */
+const RELIED_ON_NAMES = [
+  REVIEWER,
+  'sessions', 'seen', 'known', 'typedPastInARow', 'looksToSkip',
+  'offeredTurn', 'tag', 'view',
+  'kind', 'offer', 'line', 'explanation', 'shownAt',
+]
+
+// The record each hooks module's source carries, `scan: { hooks: [...] }`; a
+// build whose modules are compiled has none.
+const MODULE_SOURCE = /\bscan:\s*\{\s*hooks:\s*\[/
 const OFFER_KIND = /\bkind:\s*(["'`])offer\1/g
 const STORE_CALL = /store\.(get|set|delete)\((["'`])([\w-]+)\2/g
 const SCAN_RECORD = /\bscan:\s*\{/g
@@ -228,10 +250,24 @@ export const unescapedClosingTags = text => {
   return [...opened].sort()
 }
 
-/** The facts the relay depends on, read from the text of a Claude Code build. */
+/** The relied-on names the build holds nowhere, sorted. */
+export const missingNames = text => RELIED_ON_NAMES.filter(name => !text.includes(name)).sort()
+
+/**
+ * The facts the relay depends on, read from the text of a Claude Code build.
+ * A build whose modules are compiled gives only the facts that need no source.
+ */
 export const reviewerFacts = text => {
+  const compiled = {
+    moduleSource: false,
+    missingNames: missingNames(text),
+    unescapedClosingTags: unescapedClosingTags(text),
+  }
+  if (!MODULE_SOURCE.test(text)) return compiled
+
   const offers = offerViews(text)
   const facts = {
+    moduleSource: true,
     reviewerName: false,
     offerCount: offers.length,
     entryKeys: null,
@@ -248,7 +284,8 @@ export const reviewerFacts = text => {
     scanCalls: null,
     scanStateReads: null,
     scanStateWrites: null,
-    unescapedClosingTags: unescapedClosingTags(text),
+    missingNames: compiled.missingNames,
+    unescapedClosingTags: compiled.unescapedClosingTags,
   }
   if (offers.length !== 1) return facts
 
@@ -288,6 +325,9 @@ export const reviewerFacts = text => {
   return facts
 }
 
+/** A fact as a difference line shows it; one a build could not give is `not read`. */
+const shown = value => (value === undefined ? 'not read' : JSON.stringify(value))
+
 /** One line per fact that differs between the baseline and the build. */
 export const differences = (baseline, facts) =>
   Object.keys({ ...baseline, ...facts }).flatMap(key => {
@@ -298,7 +338,7 @@ export const differences = (baseline, facts) =>
     }
     return JSON.stringify(before) === JSON.stringify(after)
       ? []
-      : [`${key}: ${JSON.stringify(before)} in the baseline, ${JSON.stringify(after)} in this build`]
+      : [`${key}: ${shown(before)} in the baseline, ${shown(after)} in this build`]
   })
 
 /** The facts of the Claude Code build at `binary`. */
@@ -316,7 +356,7 @@ export const mergeFacts = all =>
       const [left, right] = [merged[key], facts[key]]
       if (ADDITIVE.has(key) && Array.isArray(left) && Array.isArray(right)) return [key, [...new Set([...left, ...right])].sort()]
       if (JSON.stringify(left) !== JSON.stringify(right)) {
-        throw new Error(`the builds disagree on ${key}: ${JSON.stringify(left)} and ${JSON.stringify(right)}`)
+        throw new Error(`the builds disagree on ${key}: ${shown(left)} and ${shown(right)}`)
       }
       return [key, left]
     }))

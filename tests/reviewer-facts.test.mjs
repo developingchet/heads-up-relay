@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MODULE_GAP, differences, mergeFacts, objectKeys, reviewerFacts, unescapedClosingTags } from '../scripts/reviewer-facts.mjs'
+import { MODULE_GAP, differences, mergeFacts, missingNames, objectKeys, reviewerFacts, unescapedClosingTags } from '../scripts/reviewer-facts.mjs'
 
 const NAME = 'cc-plugin-you-should-know'
 const SCAN = {
@@ -57,6 +57,7 @@ const BASE = reviewerFacts(build())
 
 test('the 2.1.325 shape reads as every fact the relay needs', () => {
   assert.deepEqual(BASE, {
+    moduleSource: true,
     reviewerName: true,
     offerCount: 1,
     entryKeys: ['offeredTurn', 'tag', 'view'],
@@ -73,8 +74,36 @@ test('the 2.1.325 shape reads as every fact the relay needs', () => {
     scanCalls: ['session.id', 'state.get', 'state.set', 'store.get', 'store.set'],
     scanStateReads: [`${NAME}/aboutOpen`],
     scanStateWrites: [`${NAME}/aboutOpen`],
+    missingNames: [],
     unescapedClosingTags: [],
   })
+})
+
+// A build whose modules are compiled, as from 2.1.339: their strings run
+// together in one pool, with no source around them.
+const POOL = names => `\u0000${names.join('')}\u0000`
+const NAMES = [NAME, 'sessions', 'seen', 'known', 'typedPastInARow', 'looksToSkip', 'offeredTurn', 'tag', 'view', 'kind', 'offer', 'line', 'explanation', 'shownAt']
+
+test('a build with compiled modules gives only the facts that need no source', () => {
+  const prompt = 'some text <commentary>${body}</commentary>'
+  assert.deepEqual(reviewerFacts(POOL([...NAMES, prompt])), {
+    moduleSource: false,
+    missingNames: [],
+    unescapedClosingTags: ['commentary'],
+  })
+})
+
+test('a build with compiled modules is told apart from a changed reviewer', () => {
+  const changed = differences(BASE, reviewerFacts(POOL(NAMES)))
+  assert.ok(changed.includes('moduleSource: true in the baseline, false in this build'), JSON.stringify(changed))
+  assert.ok(changed.includes('offerCount: 1 in the baseline, not read in this build'), JSON.stringify(changed))
+  assert.ok(!changed.some(line => line.startsWith('missingNames:')), JSON.stringify(changed))
+})
+
+test('a relied-on name a build drops is reported, compiled or not', () => {
+  const compiled = reviewerFacts(POOL([...NAMES, 'sentAt'].filter(name => name !== 'shownAt')))
+  assert.deepEqual(differences(reviewerFacts(POOL(NAMES)), compiled), ['missingNames: [] in the baseline, ["shownAt"] in this build'])
+  assert.deepEqual(missingNames(build().replaceAll('typedPastInARow', 'typedAhead')), ['typedPastInARow'])
 })
 
 test('renamed variables, reordered keys and other quotes compare equal', () => {

@@ -17,7 +17,7 @@ heads-up-relay is a Claude Code plugin that relays the built-in You should know 
 
 ## Working on the plugin
 
-Node 24 or later and Claude Code 2.1.287 or later are the documented toolchain. The CI baseline is pinned to Claude Code 2.1.329 in `.github/ci/package.json` and `.github/reviewer-facts.json`.
+Node 24 or later and Claude Code 2.1.287 or later are the documented toolchain. The CI baseline is pinned to Claude Code 2.1.339 in `.github/ci/package.json` and `.github/reviewer-facts.json`.
 
 ```sh
 claude --plugin-dir .

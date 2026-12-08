@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.8 - 2026-12-08
+
+- Checked against Claude Code 2.1.339, which CI now runs and the release baseline is read from. The relay
+  itself is unchanged: in 2.1.339 the reviewer's store holds the same keys and entries, and a note it showed
+  was relayed and read by the next request.
+- From 2.1.339 a build carries its hooks modules compiled, without their source, so the release check can no
+  longer read the reviewer's code and reported every fact about it as gone. It now tells such a build apart
+  (`moduleSource: false`) and checks only what one still shows: that the build holds each name the relay
+  reads from the reviewer's storage, and the closing tags. A fact a build cannot give reads `not read` in a
+  difference.
+- 2.1.332 and 2.1.333 added a `classic.SessionEnd` hook and `settings.read` and `flag.value` calls to the
+  reviewer. The hook only marks which sessions its own `session.end` cleanup runs for, `flag.value` picks the
+  prompt of its side model, and `settings.read` lets it say when its notes were turned off in settings.
+  Nothing the relay reads changed.
+- The closing tags `diff` and `files` come from `/ship`'s prompt for pull request texts, and `findings` from
+  the prompts that match an automated review's results against known bugs and earlier comments. Each escapes
+  those tags, or every `<`, in the text it wraps, so they stay unescaped here and join the baseline.
+
 ## 0.0.7 - 2026-11-20
 
 - A note written to the transcript (with `receipt: expanded`, in `log` mode, or when a held note cannot be

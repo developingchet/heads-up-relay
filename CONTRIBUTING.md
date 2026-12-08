@@ -69,6 +69,12 @@ A change that moves to a newer release updates, together:
    `node scripts/reviewer-facts.mjs <build> --baseline .github/reviewer-facts.json` exits 0;
 3. the tests' stand-in reviewer, if the layout changed, and the release named in the README.
 
+From 2.1.339 a build carries its hooks modules compiled, without their source, so its baseline holds only
+`moduleSource: false`, the relied-on names the build lacks and the closing tags. The reviewer's layout then
+has to be checked on the release itself: in a live session the relay relays a note with no warning, and the
+reviewer's store file (`~/.claude/plugins/store/cc-plugin-you-should-know_builtin-*.json`) holds only the
+keys `hooks/register.ts` knows, with each `sessions` entry keyed as `hooks/note.ts` reads it.
+
 The ubuntu test job compares the baseline with the pinned Linux build, so a baseline that does not match it
 fails. A tag that only one platform's build closes is still listed, so the comparison passes on either.
 
