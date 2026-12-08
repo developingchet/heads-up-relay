@@ -1,6 +1,7 @@
 {
-  "release": "2.1.329",
+  "release": "2.1.337",
   "facts": {
+    "moduleSource": true,
     "reviewerName": true,
     "offerCount": 1,
     "entryKeys": [
@@ -29,6 +30,7 @@
     "sessionsWritesClearingView": 3,
     "bandReadsSessions": true,
     "scanHooks": [
+      "classic.SessionEnd",
       "command.run",
       "prompt.submit",
       "session.detach",
@@ -39,6 +41,7 @@
     "scanCalls": [
       "clock.after",
       "env.get",
+      "flag.value",
       "model.fork",
       "prompt.fill",
       "prompt.read",
@@ -46,6 +49,7 @@
       "session.id",
       "session.surfaces",
       "session.version",
+      "settings.read",
       "state.get",
       "state.set",
       "store.get",
@@ -63,6 +67,7 @@
     "scanStateWrites": [
       "cc-plugin-you-should-know/aboutOpen"
     ],
+    "missingNames": [],
     "unescapedClosingTags": [
       "application",
       "array",
@@ -73,11 +78,13 @@
       "compatibility",
       "description",
       "dict",
+      "diff",
       "doc",
       "duration",
       "exchanges",
-      "failures",
       "file",
+      "files",
+      "findings",
       "key",
       "language",
       "list",
@@ -97,7 +104,6 @@
       "string",
       "testcase",
       "testsuite",
-      "testsuites",
       "type",
       "types",
       "usage"

@@ -6,9 +6,12 @@ name: Upstream releases
 # .github/reviewer-facts.json, read from the build without running it, and run
 # the relay's validation and tests with it. A change opens one issue, assigned
 # to the repository owner; the same change in later releases is added to that
-# issue without a notification, and closing the issue accepts the change.
-# Network and API errors are warnings, so a run fails only when it found a
-# change and could not open an issue for it.
+# issue without a notification, and closing the issue accepts the change. A
+# release whose build carries its hooks modules compiled shows only some of
+# those facts, so it also opens an issue of its own asking for the live check
+# in CONTRIBUTING.md, once per release. Network and API errors are warnings,
+# so a run fails only when it found a change or a compiled release and could
+# not open an issue for it.
 #
 # The release runs in `check`, whose token has no permissions, and what it
 # found goes to `report` as an artifact; only `report` can write issues, and it
