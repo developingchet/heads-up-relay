@@ -63,7 +63,7 @@ suggestions](https://code.claude.com/docs/en/interactive-mode#you-should-know-su
 
 - **It is available to your organization.** That is decided on Anthropic's side, not by a setting you can
   change, and many accounts do not have it. It is not offered through an LLM gateway, a Claude apps gateway
-  or an `apiKeyHelper` key. In 2.1.339 it is also never offered under some compliance configurations, HIPAA
+  or an `apiKeyHelper` key. In 2.1.337 it is also never offered under some compliance configurations, HIPAA
   and data-retention ones such as zero data retention among them, nor before that check has settled; the
   check is undocumented.
 - **The session has its feature flags.** A session that does not fetch them (with `DISABLE_TELEMETRY` set,
@@ -72,7 +72,7 @@ suggestions](https://code.claude.com/docs/en/interactive-mode#you-should-know-su
   have not arrived yet. Start a new session to try again.
 - **It is turned on.** It ships off. Run `/plugin enable cc-plugin-you-should-know@builtin`, or set
   `"cc-plugin-you-should-know@builtin": true` under `enabledPlugins` in your settings.
-- **The session is interactive.** In 2.1.339 the reviewer only reviews while a terminal or other surface is
+- **The session is interactive.** In 2.1.337 the reviewer only reviews while a terminal or other surface is
   attached, so `claude -p` runs get no notes.
 
 To check a session, look for the reviewer in `/plugin`, which lists it only where it is available. A session
@@ -82,7 +82,7 @@ log](https://code.claude.com/docs/en/plugins/mods/troubleshoot#read-the-debug-lo
 note the reviewer shows also appears on its band above the prompt, or, with the relay installed, as a
 `heads-up-relay: relayed Claude a note` line in the transcript.
 
-The reviewer itself checks a turn only now and then (in 2.1.339, at its 7th model request and every sixth one
+The reviewer itself checks a turn only now and then (in 2.1.337, at its 7th model request and every sixth one
 after), skips notes it has already shown or that you marked as known, and backs off when its notes are
 ignored, so even where it runs, notes are occasional.
 
@@ -210,7 +210,7 @@ in a session picks up the change.
 
 ## Compatibility
 
-Checked on Claude Code 2.1.339, which has hooks modules. The relay reads the reviewer's private storage,
+Checked on Claude Code 2.1.337, which has hooks modules. The relay reads the reviewer's private storage,
 which is not a published interface, so a later release can break it; see
 [How it reads the notes](#how-it-reads-the-notes) for the warnings it gives when that happens, and
 [Release checks](#release-checks) for how each new release is checked here.
@@ -300,7 +300,7 @@ The reviewer's `sessions` writes are stored in the order it made them: one held 
 writes after it waiting, so it cannot land over a newer one. Its reads of `sessions` wait for those writes
 too, so it never builds a write from a value one of them is about to replace.
 
-Claude Code 2.1.339 also has an undocumented switch, `CLAUDE_CODE_YOU_SHOULD_KNOW_AUTO_SEND`, that attaches
+Claude Code 2.1.337 also has an undocumented switch, `CLAUDE_CODE_YOU_SHOULD_KNOW_AUTO_SEND`, that attaches
 the note on the band to the person's next typed prompt in the terminal, as context after the prompt, and
 writes `Sent a note to Claude with your prompt` to the transcript when it does. It reads the same stored
 `view`, so a note the relay forwarded is never sent twice, and a note the relay could not forward is still
@@ -378,10 +378,11 @@ The reviewer gets its notes from `$.model.fork`. Reading them there instead woul
 output format and redoing its checks, so the relay reads the stored offer, which is written only after those
 checks pass.
 
-That layout is private to the reviewer. It was last read from the reviewer's code in Claude Code 2.1.337:
-from 2.1.339 a build carries its hooks modules compiled, without their source. In 2.1.339 the reviewer's
-store file holds the same keys and entries, and a note it showed in a live session was relayed and read by
-the next request. It can change in any release, so the relay watches for it:
+That layout is private to the reviewer and can change in any release. It was last read from the reviewer's
+code in Claude Code 2.1.337; from 2.1.339 a build carries its hooks modules compiled, without their source,
+so a compiled release is checked in a live session instead (see [Release checks](#release-checks)). In
+2.1.339 the reviewer's store file holds the same keys and entries, and a note it showed in a live session was
+relayed and read by the next request. The relay also watches for a change itself:
 
 - a note added to `seen` with no readable offer within 10 seconds, an offer missing its reviewed turn, an
   unreadable `seen`, or a store key the reviewer has not used before each put a warning in the transcript
@@ -418,7 +419,7 @@ relay with the same origin a session gives them, and read the appended rows back
 or later after `npm ci --prefix tests`; the release checks below have their own tests beside them:
 `node --test tests/note.fuzz.js tests/reviewer-facts.test.mjs tests/upstream-check.test.mjs`.
 
-Because the stand-in matches the reviewer's layout as of 2.1.339, the tests keep passing if a later release
+Because the stand-in matches the reviewer's layout as of 2.1.337, the tests keep passing if a later release
 changes it; the release checks cover that.
 
 ### Release checks
@@ -435,9 +436,9 @@ The reviewer is built into Claude Code, so it changes only when Claude Code does
   a note's escaping would keep as written (only new ones count); only names that survive minification are
   read, so a rebuild compares equal;
 - in a build that carries its hooks modules compiled instead of as source, as 2.1.339 does, reads only
-  whether the build still holds each name the relay reads from the reviewer's storage, and the closing tags.
-  The reviewer's code cannot be read there, so a change in how it stores a note shows only in a live session
-  or in its store file; a build that carries the source again is reported as a difference;
+  whether the build still holds each name the relay reads from the reviewer's storage, and the closing tags,
+  and compares only those, even with a baseline read from source; the run's summary says so. A build that
+  carries the source again, against a baseline from a compiled build, is reported as a difference;
 - runs `claude plugin validate .` and `claude plugin test .` with that release, giving the tests a second run
   before a failure counts.
 
@@ -449,11 +450,18 @@ saying how much more there was.
 A difference opens one issue, assigned to the repository owner, naming the release, what changed and what
 failed. A later release with the same difference is added to that issue's list without a notification, and
 closing the issue accepts that difference until the checked release moves forward. Only issues the workflow
-opened count. A release with no difference, or a run that cannot reach npm or GitHub, opens nothing and
-passes; a run fails only when it found a difference and could not open an issue for it. To check one release
-by hand, run the workflow from the Actions tab with its version.
+opened count. A release with source and no difference, or a run that cannot reach npm or GitHub, opens
+nothing and passes; a run fails only when it found a difference or a compiled release and could not open an
+issue for it. To check one release by hand, run the workflow from the Actions tab with its version.
 
-A pass does not prove that notes still arrive; only a live session shows that.
+A build whose hooks modules are compiled cannot show how its reviewer stores a note or whether the relay
+still delivers it; the names and tags it gives are all the comparison sees. So every such release also
+opens an issue of its own, `Claude Code <version> needs a live relay check`, assigned to the repository
+owner and linking the [live check](CONTRIBUTING.md#checking-a-release-in-a-live-session) a maintainer runs
+in a real session on that release. It opens once per release, whether or not the names and tags matched;
+a later run leaves it as it is, open or closed. Closing it records that the check passed.
+
+A pass of the automated checks does not prove that notes still arrive; only a live session shows that.
 
 Each tag runs the [Test](.github/workflows/test.yml) workflow on the tagged commit, then publishes a GitHub
 release with the plugin as a zip and a checksum file, both signed with cosign; the release notes show how to

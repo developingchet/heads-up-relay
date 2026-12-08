@@ -7,6 +7,11 @@
 // issue without a new notification, and a closed issue stays closed for it
 // until the baseline moves to a newer release.
 //
+// A build that carries its hooks modules compiled gives only the names the
+// relay reads and the closing tags, so how its reviewer stores a note cannot be
+// read from it. Each such release also opens an issue of its own asking for
+// the live check in CONTRIBUTING.md, once per release.
+//
 // It runs in two steps, so the release's build never runs where a token can
 // write to the repository:
 //
@@ -17,14 +22,15 @@
 // could have rewritten the file, so it keeps only results of the expected
 // shape and quotes their text.
 //
-// A release with no change, or a run that cannot reach npm or GitHub, opens
-// nothing and does not fail; the next run tries again. A run fails only when it
-// found a change and could not open an issue for it, or the results file is
-// not what `check` writes.
+// A release with source and no change, or a run that cannot reach npm or
+// GitHub, opens nothing and does not fail; the next run tries again. A run
+// fails only when it found a change or a compiled release and could not open
+// an issue for it, or the results file is not what `check` writes.
 //
 // Environment: `check` reads REQUESTED (one version to check), RUNNER_TEMP
 // and GITHUB_STEP_SUMMARY; `report` reads GITHUB_REPOSITORY,
-// GITHUB_REPOSITORY_OWNER, GH_TOKEN, RUNNER_TEMP and GITHUB_STEP_SUMMARY.
+// GITHUB_REPOSITORY_OWNER, GITHUB_SERVER_URL, GH_TOKEN, RUNNER_TEMP and
+// GITHUB_STEP_SUMMARY.
 
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -38,6 +44,8 @@ const BASELINE = '.github/reviewer-facts.json'
 const PACKAGE = '@anthropic-ai/claude-code'
 const BUILD = '@anthropic-ai/claude-code-linux-x64'
 const TITLE_END = ' changes what heads-up-relay relies on'
+const LIVE_TITLE_END = ' needs a live relay check'
+const LIVE_GUIDE = 'CONTRIBUTING.md#checking-a-release-in-a-live-session'
 // Outside the plugin folder, so `claude plugin validate .` never sees the build.
 const WORK = join(process.env.RUNNER_TEMP || '.', 'upstream-check')
 const OUTPUT_CHARS = 4000
@@ -222,6 +230,25 @@ export const issueBody = (version, checked, changed, failed, signature) => {
   return lines.join('\n')
 }
 
+export const liveCheckTitle = version => `Claude Code ${version}${LIVE_TITLE_END}`
+
+/**
+ * The issue asking for a live check of a release whose build is compiled.
+ * `matched` says whether the facts such a build gives compared equal.
+ */
+export const liveCheckBody = (version, checked, matched, guide) =>
+  [
+    `Claude Code ${version} carries its hooks modules compiled, without their source, so the release check could not read how the You should know reviewer stores a note.`,
+    `It could compare only the names the relay reads from the reviewer's storage and the closing tags, ${
+      matched ? `and those match ${checked}, the release the relay is checked against.` : 'and what differs there is in its own issue.'
+    }`,
+    '',
+    `Check this release in a live session as [CONTRIBUTING.md describes](${guide}): the relay's receipt in the transcript, no relay warning, and the note in the next request.`,
+    'Close this issue once the check passes; if it does not, say here what you saw.',
+    '',
+    `Live check: \`${version}\``,
+  ].join('\n')
+
 /** Whether the workflow's own token opened the issue; anyone can copy a title and signature. */
 export const isOwnIssue = issue =>
   issue.author?.is_bot === true && /^(?:app\/)?github-actions(?:\[bot\])?$/.test(issue.author.login ?? '')
@@ -243,15 +270,16 @@ export const boundedChanges = lines => {
 
 /**
  * The releases a results file reports, each checked for the shape `check`
- * writes: a release version, the facts that changed and the checks that
- * failed, by their known names. Anything else throws.
+ * writes: a release version, the facts that changed, the checks that failed,
+ * by their known names, and whether the build is compiled. Anything else
+ * throws.
  */
 export const parseResults = text => {
   const results = JSON.parse(text)
   const releases = results?.releases
   if (!Array.isArray(releases) || releases.length > MAX_RELEASES) throw new Error('the results hold no list of releases')
   return releases.map(release => {
-    const { version, changed, failed } = release ?? {}
+    const { version, changed, failed, compiled } = release ?? {}
     if (!isRelease(version)) throw new Error(`not a release: ${JSON.stringify(version)?.slice(0, 80)}`)
     if (!Array.isArray(changed) || changed.length > MAX_CHANGES || !changed.every(line => isText(line, CHANGE_CHARS))) {
       throw new Error(`the changes found in ${version} are not a list of lines`)
@@ -263,9 +291,13 @@ export const parseResults = text => {
     ) {
       throw new Error(`the failed checks of ${version} are not ones this check runs`)
     }
-    return { version, changed, failed: failed.map(({ name, output }) => ({ name, output })) }
+    if (typeof compiled !== 'boolean') throw new Error(`whether ${version} is compiled is not recorded`)
+    return { version, changed, failed: failed.map(({ name, output }) => ({ name, output })), compiled }
   })
 }
+
+/** Whether a release needs an issue: something changed or failed, or its build is compiled. */
+export const needsIssue = ({ changed, failed, compiled }) => compiled || changed.length > 0 || failed.length > 0
 
 const factsOf = binary => {
   try {
@@ -284,7 +316,7 @@ const changesIn = async (version, baseline) => {
   } catch (error) {
     if (error instanceof MissingBuild) {
       console.log(error.message)
-      return { changed: [NO_BUILD], failed: [] }
+      return { changed: [NO_BUILD], failed: [], compiled: false }
     }
     warning(`could not download Claude Code ${version}; the next run tries again (${error.message})`)
     return undefined
@@ -292,9 +324,14 @@ const changesIn = async (version, baseline) => {
   try {
     // The facts are read before the build runs, so nothing it does can change them.
     const read = factsOf(binary)
+    const compiled = !read.unreadable && read.facts.moduleSource === false
+    if (compiled) {
+      summary(`Claude Code ${version}: its hooks modules are compiled, so only the relied-on names and closing tags could be read; it needs a live relay check.`)
+    }
     return {
       changed: read.unreadable ? [UNREADABLE] : boundedChanges(differences(baseline.facts, read.facts)),
       failed: relayChecks(binary),
+      compiled,
     }
   } finally {
     rmSync(join(WORK, version), { recursive: true, force: true })
@@ -323,7 +360,7 @@ const check = async (baseline, file) => {
   for (const version of versions) {
     const found = await changesIn(version, baseline)
     if (found === undefined) continue
-    if (found.changed.length === 0 && found.failed.length === 0) {
+    if (!needsIssue(found)) {
       summary(`Claude Code ${version}: nothing the relay relies on changed; validation and tests pass.`)
       continue
     }
@@ -333,19 +370,27 @@ const check = async (baseline, file) => {
   }
 }
 
-const relayIssues = repo =>
+const ownIssues = repo =>
   JSON.parse(must('gh', ['issue', 'list', '-R', repo, '--state', 'all', '--limit', '500', '--json', 'number,state,title,body,url,author']))
-    .filter(issue => issue.title.endsWith(TITLE_END) && isOwnIssue(issue))
+    .filter(isOwnIssue)
 
 const issueWith = async (repo, signature) =>
-  (await retry(ATTEMPTS, () => relayIssues(repo))).find(issue => issue.body.includes(`Signature: \`${signature}\``))
+  (await retry(ATTEMPTS, () => ownIssues(repo))).find(
+    issue => issue.title.endsWith(TITLE_END) && issue.body.includes(`Signature: \`${signature}\``),
+  )
 
-/** Opens the issue; a create that failed after GitHub stored it is found, not repeated. */
-const createIssue = async (repo, signature, title, file) => {
+/** The live check issue the workflow opened for `version`, open or closed. */
+export const liveCheckIssueIn = (issues, version) =>
+  issues.find(issue => isOwnIssue(issue) && issue.title === liveCheckTitle(version))
+
+const liveCheckIssue = async (repo, version) => liveCheckIssueIn(await retry(ATTEMPTS, () => ownIssues(repo)), version)
+
+/** Opens the issue; a create that failed after GitHub stored it is found by `find`, not repeated. */
+const createIssue = async (repo, title, file, find) => {
   for (let attempt = 1; ; attempt++) {
     const result = run('gh', ['issue', 'create', '-R', repo, '--title', title, '--body-file', file])
     if (result.status === 0) return result.stdout.trim()
-    const made = await issueWith(repo, signature)
+    const made = await find()
     if (made) return made.url
     if (attempt === ATTEMPTS) throw new Error(`gh issue create exited ${result.status}: ${output(result).slice(-500)}`)
     await sleep(attempt * 20_000)
@@ -391,10 +436,38 @@ const record = async ({ repo, owner }, { version, changed, failed }, checked) =>
 
   const file = join(WORK, `issue-${version}.md`)
   writeFileSync(file, issueBody(version, checked, changed, failed, signature))
-  const url = await createIssue(repo, signature, `Claude Code ${version}${TITLE_END}`, file)
+  const url = await createIssue(repo, `Claude Code ${version}${TITLE_END}`, file, () => issueWith(repo, signature))
   summary(`Claude Code ${version}: opened ${url}`)
+  assign(repo, url, owner)
+}
+
+const assign = (repo, url, owner) => {
   const assigned = run('gh', ['issue', 'edit', url, '-R', repo, '--add-assignee', owner])
   if (assigned.status !== 0) warning(`could not assign ${url} to ${owner}: ${output(assigned).slice(-300)}`)
+}
+
+/**
+ * Asks for a live check of a release whose build is compiled, once per
+ * release: an issue already opened for it, open or closed, is left as it is.
+ */
+const recordLiveCheck = async ({ repo, owner, server }, { version, changed, failed }, checked) => {
+  let known
+  try {
+    known = await liveCheckIssue(repo, version)
+  } catch (error) {
+    warning(`could not list this repository's issues for Claude Code ${version}; the next run tries again (${error.message})`)
+    return
+  }
+  if (known) {
+    summary(`Claude Code ${version}: its live check is #${known.number}, ${known.state === 'CLOSED' ? 'closed' : 'open'}.`)
+    return
+  }
+  const file = join(WORK, `live-check-issue-${version}.md`)
+  const guide = `${server}/${repo}/blob/HEAD/${LIVE_GUIDE}`
+  writeFileSync(file, liveCheckBody(version, checked, changed.length === 0 && failed.length === 0, guide))
+  const url = await createIssue(repo, liveCheckTitle(version), file, () => liveCheckIssue(repo, version))
+  summary(`Claude Code ${version}: opened ${url} for its live check`)
+  assign(repo, url, owner)
 }
 
 /** Opens or updates an issue for each release the results file reports. */
@@ -408,12 +481,25 @@ const report = async (baseline, file) => {
   }
   if (releases.length === 0) summary('No change to record.')
   mkdirSync(WORK, { recursive: true })
-  const target = { repo: process.env.GITHUB_REPOSITORY, owner: process.env.GITHUB_REPOSITORY_OWNER }
+  const target = {
+    repo: process.env.GITHUB_REPOSITORY,
+    owner: process.env.GITHUB_REPOSITORY_OWNER,
+    server: process.env.GITHUB_SERVER_URL || 'https://github.com',
+  }
   for (const release of releases) {
-    try {
-      await record(target, release, baseline.release)
-    } catch (error) {
-      failure(`Claude Code ${release.version} changes what the relay relies on, and recording it on GitHub failed: ${error.message}\n${release.changed.join('\n')}`)
+    if (release.changed.length > 0 || release.failed.length > 0) {
+      try {
+        await record(target, release, baseline.release)
+      } catch (error) {
+        failure(`Claude Code ${release.version} changes what the relay relies on, and recording it on GitHub failed: ${error.message}\n${release.changed.join('\n')}`)
+      }
+    }
+    if (release.compiled) {
+      try {
+        await recordLiveCheck(target, release, baseline.release)
+      } catch (error) {
+        failure(`Claude Code ${release.version} needs a live relay check, and opening its issue failed: ${error.message}`)
+      }
     }
   }
 }

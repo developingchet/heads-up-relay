@@ -328,9 +328,22 @@ export const reviewerFacts = text => {
 /** A fact as a difference line shows it; one a build could not give is `not read`. */
 const shown = value => (value === undefined ? 'not read' : JSON.stringify(value))
 
+/**
+ * Whether the build carries its modules compiled while the baseline was read
+ * from source. The switch is not a change in what the relay relies on, only
+ * in what a build shows, so such a build is compared on the facts it gives;
+ * the reviewer's storage in that release is checked by hand in a live session
+ * (CONTRIBUTING.md, Checking a release in a live session). A
+ * source build against a compiled baseline is still reported.
+ */
+export const readsWithoutSource = (baseline, facts) => baseline.moduleSource === true && facts.moduleSource === false
+
 /** One line per fact that differs between the baseline and the build. */
 export const differences = (baseline, facts) =>
-  Object.keys({ ...baseline, ...facts }).flatMap(key => {
+  (readsWithoutSource(baseline, facts)
+    ? Object.keys(facts).filter(key => key !== 'moduleSource')
+    : Object.keys({ ...baseline, ...facts })
+  ).flatMap(key => {
     const [before, after] = [baseline[key], facts[key]]
     if (ADDITIVE.has(key) && Array.isArray(before) && Array.isArray(after)) {
       const added = after.filter(name => !before.includes(name))
@@ -375,6 +388,11 @@ const main = args => {
   const each = binaries.map(readFacts)
   if (flag === '--baseline') {
     const baseline = JSON.parse(readFileSync(value, 'utf8')).facts
+    binaries.forEach((binary, i) => {
+      if (readsWithoutSource(baseline, each[i])) {
+        console.error(`${binary}: its hooks modules are compiled, so only the facts that need no source were compared`)
+      }
+    })
     const changed = [...new Set(each.flatMap(facts => differences(baseline, facts)))]
     for (const line of changed) console.log(line)
     return changed.length === 0 ? 0 : 3

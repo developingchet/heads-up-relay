@@ -1,16 +1,83 @@
 {
-  "release": "2.1.339",
+  "release": "2.1.337",
   "facts": {
-    "moduleSource": false,
+    "moduleSource": true,
+    "reviewerName": true,
+    "offerCount": 1,
+    "entryKeys": [
+      "offeredTurn",
+      "tag",
+      "view"
+    ],
+    "viewKeys": [
+      "explanation",
+      "kind",
+      "line",
+      "shownAt"
+    ],
+    "offeredTurnIsStepTurn": true,
+    "offerInMainLoopStep": true,
+    "storeKeys": [
+      "known",
+      "looksToSkip",
+      "seen",
+      "sessions",
+      "typedPastInARow"
+    ],
+    "seenWrittenBeforeOffer": true,
+    "seenWritesOfLines": 1,
+    "sessionsWritesWithId": 5,
+    "sessionsWritesClearingView": 3,
+    "bandReadsSessions": true,
+    "scanHooks": [
+      "classic.SessionEnd",
+      "command.run",
+      "prompt.submit",
+      "session.detach",
+      "session.end",
+      "turn.step",
+      "ui.render"
+    ],
+    "scanCalls": [
+      "clock.after",
+      "env.get",
+      "flag.value",
+      "model.fork",
+      "prompt.fill",
+      "prompt.read",
+      "prompt.submit",
+      "session.id",
+      "session.surfaces",
+      "session.version",
+      "settings.read",
+      "state.get",
+      "state.set",
+      "store.get",
+      "store.set",
+      "telemetry.log",
+      "telemetry.mark",
+      "ui.invalidate",
+      "ui.log",
+      "ui.resolve",
+      "ui.toast"
+    ],
+    "scanStateReads": [
+      "cc-plugin-you-should-know/aboutOpen"
+    ],
+    "scanStateWrites": [
+      "cc-plugin-you-should-know/aboutOpen"
+    ],
     "missingNames": [],
     "unescapedClosingTags": [
       "application",
+      "array",
       "assembly",
       "block",
       "category",
       "commentary",
       "compatibility",
       "description",
+      "dict",
       "diff",
       "doc",
       "duration",
@@ -23,6 +90,8 @@
       "list",
       "log",
       "name",
+      "person",
+      "plist",
       "properties",
       "reason",
       "reasoning",

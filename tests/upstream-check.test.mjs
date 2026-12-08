@@ -1,5 +1,6 @@
 // Tests for .github/scripts/upstream-check.mjs: which releases it checks, and
-// how it keeps one issue per change, and what it accepts from a results file.
+// how it keeps one issue per change and one live check issue per compiled
+// release, and what it accepts from a results file.
 //
 //   node --test tests/upstream-check.test.mjs
 
@@ -13,6 +14,10 @@ import {
   isOwnIssue,
   isRelease,
   issueBody,
+  liveCheckBody,
+  liveCheckIssueIn,
+  liveCheckTitle,
+  needsIssue,
   parseResults,
   signatureOf,
   withRelease,
@@ -80,6 +85,7 @@ const RESULT = {
   version: '2.1.326',
   changed: ['viewKeys: changed'],
   failed: [{ name: 'claude plugin validate .', output: 'error: x' }],
+  compiled: false,
 }
 const results = releases => JSON.stringify({ releases })
 
@@ -102,6 +108,8 @@ test('a results file of any other shape is refused', () => {
     'output too long': results([{ ...RESULT, failed: [{ ...RESULT.failed[0], output: 'x'.repeat(4004) }] }]),
     'no failed list': results([{ ...RESULT, failed: undefined }]),
     'more failed checks than there are': results([{ ...RESULT, failed: [RESULT.failed[0], RESULT.failed[0], RESULT.failed[0]] }]),
+    'no compiled flag': results([{ ...RESULT, compiled: undefined }]),
+    'a compiled flag that is not a boolean': results([{ ...RESULT, compiled: 'false' }]),
   }
   for (const [name, text] of Object.entries(refused)) assert.throws(() => parseResults(text), undefined, name)
 })
@@ -114,6 +122,41 @@ test('a large difference is cut to what a results file accepts, and still read b
   assert.equal(changed.at(-1), '... and 12 more')
   assert.deepEqual(parseResults(results([{ ...RESULT, changed }]))[0].changed, changed)
   assert.deepEqual(boundedChanges(['viewKeys: changed']), ['viewKeys: changed'])
+})
+
+test('a compiled release needs an issue even when nothing it gives changed', () => {
+  assert.equal(needsIssue({ changed: [], failed: [], compiled: true }), true)
+  assert.equal(needsIssue({ changed: [], failed: [], compiled: false }), false)
+  assert.equal(needsIssue({ changed: ['storeKeys: changed'], failed: [], compiled: false }), true)
+  assert.equal(needsIssue({ changed: [], failed: RESULT.failed, compiled: false }), true)
+  assert.deepEqual(parseResults(results([{ version: '2.1.339', changed: [], failed: [], compiled: true }])), [
+    { version: '2.1.339', changed: [], failed: [], compiled: true },
+  ])
+})
+
+const BOT = { is_bot: true, login: 'app/github-actions' }
+
+test('a compiled release gets one live check issue, open or closed', () => {
+  const title = liveCheckTitle('2.1.339')
+  assert.equal(title, 'Claude Code 2.1.339 needs a live relay check')
+  const issues = [
+    { number: 1, state: 'CLOSED', title: liveCheckTitle('2.1.338'), author: BOT },
+    { number: 2, state: 'OPEN', title, author: { is_bot: false, login: 'someone' } },
+    { number: 3, state: 'CLOSED', title, author: BOT },
+    { number: 4, state: 'OPEN', title: 'Claude Code 2.1.339 changes what heads-up-relay relies on', author: BOT },
+  ]
+  assert.equal(liveCheckIssueIn(issues, '2.1.339').number, 3)
+  assert.equal(liveCheckIssueIn(issues, '2.1.340'), undefined)
+  assert.equal(liveCheckIssueIn(issues.slice(1, 2), '2.1.339'), undefined)
+})
+
+test('the live check issue links the checklist and says whether the readable facts matched', () => {
+  const guide = 'https://github.com/o/r/blob/HEAD/CONTRIBUTING.md#checking-a-release-in-a-live-session'
+  const matched = liveCheckBody('2.1.339', '2.1.337', true, guide)
+  assert.ok(matched.includes(`](${guide})`))
+  assert.match(matched, /match 2\.1\.337/)
+  assert.match(matched, /Live check: `2\.1\.339`$/)
+  assert.match(liveCheckBody('2.1.339', '2.1.337', false, guide), /in its own issue/)
 })
 
 test('only issues the workflow opened are matched', () => {

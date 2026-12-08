@@ -48,7 +48,9 @@ squash-merged, so the pull request title becomes the commit subject on `main`.
 
 The relay reads the reviewer's private storage, checked against the Claude Code release in
 `.github/reviewer-facts.json`. The Upstream releases workflow compares each newer release with that file and
-opens an issue when something the relay relies on differs (see Release checks in the README).
+opens an issue when something the relay relies on differs, and another, `Claude Code <version> needs a live
+relay check`, for each release whose build carries its hooks modules compiled (see Release checks in the
+README).
 
 A change that moves to a newer release updates, together:
 
@@ -71,12 +73,43 @@ A change that moves to a newer release updates, together:
 
 From 2.1.339 a build carries its hooks modules compiled, without their source, so its baseline holds only
 `moduleSource: false`, the relied-on names the build lacks and the closing tags. The reviewer's layout then
-has to be checked on the release itself: in a live session the relay relays a note with no warning, and the
-reviewer's store file (`~/.claude/plugins/store/cc-plugin-you-should-know_builtin-*.json`) holds only the
-keys `hooks/register.ts` knows, with each `sessions` entry keyed as `hooks/note.ts` reads it.
+has to be checked on the release itself, as [Checking a release in a live
+session](#checking-a-release-in-a-live-session) describes, before the checked release moves to it.
 
 The ubuntu test job compares the baseline with the pinned Linux build, so a baseline that does not match it
 fails. A tag that only one platform's build closes is still listed, so the comparison passes on either.
 
 GitHub turns off scheduled workflows in a public repository after 60 days without activity and emails the
 owner before it does; re-enable Upstream releases from the Actions tab if that happens.
+
+## Checking a release in a live session
+
+A build that carries its hooks modules compiled shows the release check only the names the relay reads and
+the closing tags, not how the reviewer stores a note or whether the relay still delivers it. Check each such
+release in a real interactive session, on an account where the You should know reviewer runs (see Before you
+install in the README):
+
+1. Install the release (`npm install -g @anthropic-ai/claude-code@<version>`) and confirm it with
+   `claude --version`.
+2. Disable any installed copy of heads-up-relay, then start a session from your clone in a project of your
+   own: `claude --plugin-dir <clone> --debug`. Its debug log (`~/.claude/debug/<session id>.txt`) must list
+   `hooks module cc-plugin-you-should-know@builtin loaded`; if it does not, the reviewer is not running in
+   this session and nothing below can pass.
+3. Give Claude a task that takes several tool calls, such as reading through a few files and making a small
+   change, and keep going until the reviewer shows a note. It checks a turn only now and then, so this can
+   take a few tasks.
+4. The check passes when all of these hold:
+   - the transcript has the relay's receipt, `heads-up-relay: relayed Claude a note: …`, for that note;
+   - there is no `heads-up-relay` warning in the transcript, and the status line does not say
+     `heads-up-relay: notes not forwarded, see transcript`;
+   - the note reached the next request: the session's transcript
+     (`~/.claude/projects/<project>/<session id>.jsonl`) has a row from `heads-up-relay` holding the note
+     under `You should know side-agent observation (unverified).`, and asked what that observation said,
+     Claude quotes it;
+   - the reviewer's store file (`~/.claude/plugins/store/cc-plugin-you-should-know_builtin-*.json`) holds
+     only the keys `hooks/register.ts` lists in `KNOWN_KEYS`; this session's entry in `sessions` (its `id`
+     is the session id) has `offeredTurn` and `tag`, and no `view` once the note was relayed; and `seen`
+     ends with the note.
+5. Say on the release's issue what you saw, without pasting the note or other conversation text, and close
+   it if the check passed. If it failed, keep the issue open and fix the relay as
+   [Making a change](#making-a-change) describes.

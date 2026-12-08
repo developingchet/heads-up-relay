@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MODULE_GAP, differences, mergeFacts, missingNames, objectKeys, reviewerFacts, unescapedClosingTags } from '../scripts/reviewer-facts.mjs'
+import { MODULE_GAP, differences, mergeFacts, missingNames, objectKeys, readsWithoutSource, reviewerFacts, unescapedClosingTags } from '../scripts/reviewer-facts.mjs'
 
 const NAME = 'cc-plugin-you-should-know'
 const SCAN = {
@@ -93,11 +93,23 @@ test('a build with compiled modules gives only the facts that need no source', (
   })
 })
 
-test('a build with compiled modules is told apart from a changed reviewer', () => {
-  const changed = differences(BASE, reviewerFacts(POOL(NAMES)))
-  assert.ok(changed.includes('moduleSource: true in the baseline, false in this build'), JSON.stringify(changed))
-  assert.ok(changed.includes('offerCount: 1 in the baseline, not read in this build'), JSON.stringify(changed))
-  assert.ok(!changed.some(line => line.startsWith('missingNames:')), JSON.stringify(changed))
+test('a compiled build against a baseline read from source compares on the facts it gives', () => {
+  const compiled = reviewerFacts(POOL(NAMES))
+  assert.equal(readsWithoutSource(BASE, compiled), true)
+  assert.deepEqual(differences(BASE, compiled), [])
+  const prompt = 'some text <wakeup>${body}</wakeup>'
+  assert.deepEqual(differences(BASE, reviewerFacts(POOL([...NAMES.filter(name => name !== 'offeredTurn'), prompt]))), [
+    'missingNames: [] in the baseline, ["offeredTurn"] in this build',
+    'unescapedClosingTags: new in this build: wakeup',
+  ])
+})
+
+test('a source build against a compiled baseline is reported', () => {
+  const compiled = reviewerFacts(POOL(NAMES))
+  assert.equal(readsWithoutSource(compiled, BASE), false)
+  const changed = differences(compiled, BASE)
+  assert.ok(changed.includes('moduleSource: false in the baseline, true in this build'), JSON.stringify(changed))
+  assert.ok(changed.includes('offerCount: not read in the baseline, 1 in this build'), JSON.stringify(changed))
 })
 
 test('a relied-on name a build drops is reported, compiled or not', () => {
@@ -160,7 +172,7 @@ test('each change the relay would feel is reported', () => {
     'a new state value read': [build({ scan: { ...SCAN, reads: ['aboutOpen', 'offers'] } }), 'scanStateReads'],
     'a new state value written': [build({ scan: { ...SCAN, writes: ['aboutOpen', 'offers'] } }), 'scanStateWrites'],
     'a module that never names the reviewer': [build({ scan: { ...SCAN, reads: [], writes: [] } }), 'reviewerName'],
-    'no reviewer at all': ['nothing here', 'offerCount'],
+    'no reviewer at all': ['nothing here', 'missingNames'],
   }
   for (const [name, [text, field]] of Object.entries(cases)) {
     const changed = differences(BASE, reviewerFacts(text))
