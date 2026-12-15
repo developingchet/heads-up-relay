@@ -17,6 +17,12 @@ stores when it shows one, and passes it on.
 
 An independent project, not affiliated with or supported by Anthropic.
 
+![A one-line receipt shows a reviewer note about a 50% coupon test. Claude continues the review without a second prompt.](demos/note-relayed.gif)
+
+This illustration shows the default one-line receipt during an active turn. The built-in reviewer
+supplies the note. Relay adds it as unverified context for Claude's next request.
+[Read the demo walkthrough](demos/README.md).
+
 ## How it works
 
 ```mermaid
