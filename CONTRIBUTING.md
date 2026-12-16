@@ -95,7 +95,8 @@ install in the README):
    own: `claude --plugin-dir <clone> --debug`. Its debug log (`~/.claude/debug/<session id>.txt`) must list
    `hooks module cc-plugin-you-should-know@builtin loaded`; if it does not, the reviewer is not running in
    this session and nothing below can pass.
-3. Give Claude a task that takes several tool calls, such as reading through a few files and making a small
+3. Record the store's key names and current counters before the task. Do not copy note text or
+   change the store. Give Claude a task that takes several tool calls, such as reading through a few files and making a small
    change, and keep going until the reviewer shows a note. It checks a turn only now and then, so this can
    take a few tasks. Run `/relay-status json` before and after the task. Reads and writes alone
    show activity. If `observed` stays at zero, record the build as unverified. Use the default summary
@@ -108,10 +109,14 @@ install in the README):
      (`~/.claude/projects/<project>/<session id>.jsonl`) has a row from `heads-up-relay` holding the note
      under `You should know side-agent observation (unverified).`, and asked what that observation said,
      Claude quotes it;
-   - the reviewer's store file (`~/.claude/plugins/store/cc-plugin-you-should-know_builtin-*.json`) holds
-     only the keys `hooks/register.ts` lists in `KNOWN_KEYS`; this session's entry in `sessions` (its `id`
-     is the session id) has `offeredTurn` and `tag`, and no `view` once the note was relayed; and `seen`
-     ends with the note.
+   - compare the keys of `~/.claude/plugins/store/cc-plugin-you-should-know_builtin-*.json` before
+     and after. Investigate any write outside `KNOWN_KEYS`, even when delivery succeeded. Record
+     pre-existing keys separately because other builds can share this file. Check this session's
+     `sessions` entry for `offeredTurn`, `tag` and no remaining `view`. Confirm the note was appended
+     to `seen` and account for any later offers from other sessions.
+   - where request records are available locally, match the framed observation in the next main
+     request before asking Claude to quote it. Ask without providing the note or allowing tool use.
+     Never publish transcript or debug excerpts.
 5. Check off the verified version on the live compatibility checklist or close its older per-release
    issue. Never include the note or conversation text. If verification failed, leave the box unchecked
    and follow [Making a change](#making-a-change).

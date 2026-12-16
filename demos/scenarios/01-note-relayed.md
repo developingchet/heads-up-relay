@@ -5,6 +5,8 @@
 This 23-second illustration assumes an [eligible interactive session](../../README.md#before-you-install)
 with the built-in **You should know** reviewer enabled. The note and conversation are fictional.
 The plugin test kit checked the receipt and the unverified context using this example.
+[Separate live checks](../../README.md#verified-delivery-on-windows) confirmed that Claude received
+and could quote real reviewer notes. The animation uses a fictional example to keep those notes private.
 The animation skips intervening work. A short review might produce no note at all.
 
 | Time | What happens |

@@ -278,9 +278,8 @@ async function settle(row: Promise<Appended>, elapsed: Promise<'timed out'>, onL
 }
 
 /**
- * Stores the note in the main conversation as a user-role row the person does
- * not see as typed. It starts no turn: a running turn reads it from its next
- * request, an idle session from the next prompt.
+ * Stores the note in the main conversation with a plugin origin. A running turn
+ * reads it on its next request. An idle session waits for the next prompt.
  */
 async function append($: Engine, relay: Relay, note: ReviewerNote, onLate: (uuid: string) => void): Promise<Appended> {
   const limit = deadline($)
