@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isNote, noteText } from '../scripts/reactions.mjs'
+import { isNote, noteText, parseEntry, reactionsAfter } from '../scripts/reactions.mjs'
 
 const HEADER = 'You should know side-agent observation (unverified). The person did not write or approve it.'
 const sent = body => `${HEADER}\n\n\`\`\`text\n${body}\n\`\`\``
@@ -53,4 +53,12 @@ test('attachment content split across strings is joined, and non-strings are ski
     attachment: { type: 'plugin_note', plugin: 'heads-up-relay', content: [`${HEADER}\n\n\`\`\`text\nline one`, 42, 'line two\n```'] },
   })
   assert.equal(noteText(row), 'line one\nline two')
+})
+
+test('a malformed row stops attribution and a long transcript never copies its suffix', () => {
+  const entries = [attachmentRow(), parseEntry('null'), { type: 'assistant', message: { content: 'later turn' } }]
+  entries.slice = () => { throw Error('unexpected suffix copy') }
+  assert.deepEqual(reactionsAfter(entries, 0, 20), ['  [stopped at unreadable transcript row]'])
+  assert.equal(parseEntry('{').type, 'unreadable')
+  assert.equal(parseEntry('{"type":"assistant"}').type, 'assistant')
 })

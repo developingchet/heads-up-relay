@@ -97,7 +97,9 @@ install in the README):
    this session and nothing below can pass.
 3. Give Claude a task that takes several tool calls, such as reading through a few files and making a small
    change, and keep going until the reviewer shows a note. It checks a turn only now and then, so this can
-   take a few tasks.
+   take a few tasks. Run `/relay-status json` before and after the task. Reads and writes alone
+   show activity. If `observed` stays at zero, record the build as unverified. Use the default summary
+   receipt for the check below.
 4. The check passes when all of these hold:
    - the transcript has the relay's receipt, `heads-up-relay: relayed Claude a note: …`, for that note;
    - there is no `heads-up-relay` warning in the transcript, and the status line does not say
@@ -110,6 +112,6 @@ install in the README):
      only the keys `hooks/register.ts` lists in `KNOWN_KEYS`; this session's entry in `sessions` (its `id`
      is the session id) has `offeredTurn` and `tag`, and no `view` once the note was relayed; and `seen`
      ends with the note.
-5. Say on the release's issue what you saw, without pasting the note or other conversation text, and close
-   it if the check passed. If it failed, keep the issue open and fix the relay as
-   [Making a change](#making-a-change) describes.
+5. Check off the verified version on the live compatibility checklist or close its older per-release
+   issue. Never include the note or conversation text. If verification failed, leave the box unchecked
+   and follow [Making a change](#making-a-change).

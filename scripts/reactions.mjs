@@ -35,23 +35,22 @@ function transcriptPath(target) {
   throw new Error(`no transcript found for ${target}`)
 }
 
-function readEntries(path) {
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .flatMap(line => {
-      try {
-        return [JSON.parse(line)]
-      } catch {
-        return []
-      }
-    })
+export function parseEntry(line) {
+  try {
+    const row = JSON.parse(line)
+    if (row && typeof row.type === 'string') return row
+  } catch { /* An incomplete row may conceal the next typed prompt. */ }
+  return { type: 'unreadable' }
+}
+
+export function readEntries(path) {
+  return readFileSync(path, 'utf8').split('\n').filter(line => line.trim()).map(parseEntry)
 }
 
 const blocksOf = entry => {
   const content = entry?.message?.content
   if (typeof content === 'string') return [{ type: 'text', text: content }]
-  return Array.isArray(content) ? content : []
+  return Array.isArray(content) ? content.filter(block => block && typeof block === 'object') : []
 }
 
 /**
@@ -109,9 +108,14 @@ function callSummary(block) {
   return `${block.name}${detail ? `: ${short(detail, 140)}` : ''}`
 }
 
-function reactionsAfter(entries, start, maxSteps) {
+export function reactionsAfter(entries, start, maxSteps) {
   const lines = []
-  for (const entry of entries.slice(start + 1)) {
+  for (let index = start + 1; index < entries.length; index++) {
+    const entry = entries[index]
+    if (entry.type === 'unreadable') {
+      lines.push('  [stopped at unreadable transcript row]')
+      return lines
+    }
     if (isTypedPrompt(entry)) {
       lines.push('  [turn ended: next typed prompt]')
       return lines

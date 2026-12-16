@@ -25,6 +25,7 @@ const reviewer = (name = 'cc-plugin-you-should-know', tier: Plugin['tier'] = 'bu
   tier,
   register(on) {
     on('turn.start', async ($, e, next) => {
+      if (e.text === 'read-only activity') await $.store.get('sessions')
       const isRace = e.text.startsWith('race:')
       if (isRace || e.text.startsWith('review:')) {
         const writes: Write[] = JSON.parse(e.text.slice(e.text.indexOf(':') + 1))
@@ -1460,4 +1461,51 @@ test('a tag name spelled in fullwidth or mathematical letters is escaped as the 
 test('ordinary code that reads like a protected tag is escaped too', {}, async () => {
   const { body } = fenced('count < max_count, Array<Message>, std::vector<std::string>, </stdout> and <function> but Array<string>')
   expect(body).toBe('Heads up · count &lt; max_count, Array&lt;Message>, std::vector&lt;std::string>, &lt;/stdout> and &lt;function> but Array<string>')
+})
+
+test('a new conversation warns again after clear', { plugins: [reviewer()] }, async ($, on) => {
+  const seen = engine(on)
+  mock.session(on)
+  const clock = mock.clock(on, { now: 0 })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.start(START)
+  await $.turn.start(review([{ key: 'seen', value: ['first delayed note'] }], 't1'))
+  await clock.advance(11000)
+  expect(seen.transcript.length).toBe(1)
+  await $.session.end({ reason: 'clear', sessionId: SESSION, resume: { id: SESSION } })
+  seen.sessionId = 'session-2'
+  await $.turn.start(review([{ key: 'seen', value: ['second delayed note'] }], 't2'))
+  await clock.advance(11000)
+  expect(seen.transcript.length).toBe(2)
+  expect(seen.status).toEqual(['notes not forwarded, see transcript', undefined, 'notes not forwarded, see transcript'])
+})
+
+test('compact delivery status exposes counts without note contents', { plugins: [reviewer()], options: { receipt: 'compact' } }, async ($, on) => {
+  const seen = engine(on)
+  mock.session(on)
+  mock.clock(on, { now: 0 })
+  await $.session.start(START)
+  await $.turn.start(review(shown('private note', 't1'), 't1'))
+  const status = await $.command.run({ command: 'relay-status', args: 'json', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(status.text).toContain('"activity":"writes observed"')
+  expect(status.text).toContain('"delivered":1')
+  expect(status.text).toContain('"receipt":"compact"')
+  expect(status.text).toContain('"eligibility":"offer observed"')
+  expect(status.text).toContain('"compatibility":"delivery observed"')
+  expect(status.text?.includes('private note')).toBe(false)
+  expect(seen.transcript).toEqual(['Reviewer note forwarded.'])
+})
+
+test('reviewer reads alone do not imply an offer or eligibility', { plugins: [reviewer()] }, async ($, on) => {
+  engine(on)
+  mock.session(on)
+  mock.clock(on, { now: 0 })
+  await $.session.start(START)
+  await $.turn.start({ ...review([], 't1'), text: 'read-only activity' })
+  const status = await $.command.run({ command: 'relay-status', args: 'json', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(status.text).toContain('"activity":"reads only"')
+  expect(status.text).toContain('"eligibility":"unknown"')
+  expect(status.text).toContain('"compatibility":"unverified"')
+  expect(status.text).toContain('"loaded":true')
+  expect(status.text).toContain('"observed":0')
 })

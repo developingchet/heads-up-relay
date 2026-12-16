@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9 - 2026-12-15
+
+- Reset delivery warnings on conversation changes and expose content-free `/relay-status` diagnostics.
+- Add compact receipts, stop reaction attribution at malformed rows and group pending live checks.
+- Record reviewer activity on Claude Code 2.1.348. End-to-end delivery still needs a real offer.
+
 ## 0.0.8 - 2026-12-08
 
 - `scripts/reactions.mjs` finds notes again. Claude Code 2.1.326 and later record a relayed note as an
