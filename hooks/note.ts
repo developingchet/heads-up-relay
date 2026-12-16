@@ -89,7 +89,7 @@ const KEY_CHARS = 200
 
 /** Identifies one showing of a note in one session. */
 export const noteKey = (sessionId: string, note: ReviewerNote): string =>
-  `${sessionId}\u0000${note.shownAt ?? ''}\u0000${note.line.slice(0, KEY_CHARS).toLowerCase()}`
+  `${sessionId}\u0000${note.reviewedTurn ?? ''}\u0000${note.shownAt ?? ''}\u0000${note.line.slice(0, KEY_CHARS).toLowerCase()}`
 
 /** The note as a transcript line. */
 export const logText = (note: ReviewerNote): string =>

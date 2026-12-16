@@ -109,7 +109,10 @@ does starting a session with `--safe-mode`.
 Use `/relay-status` or `/relay-status json` for a content-free snapshot of reviewer activity, offers,
 deliveries, repeated offers, pending notes and the last outcome. The counters cover this module load
 and reset on a conversation change. A pending offer can also be a note waiting for a readable payload.
-A delivery means Claude Code accepted a row. The next model request may still be pending.
+A delivery means Claude Code accepted a row. The `nextRequest` field changes from
+`unconfirmed` to `later request observed` when another main request starts. That event
+does not establish that the model read or acted on the note. Either order of the
+reviewer’s offer and seen records is supported within a turn.
 Reads alone show that the reviewer is present. They do not prove it will offer a note.
 The status includes the active receipt format, a suggested next check and whether this
 conversation has shown an offer, accepted a delivery or raised a compatibility warning.

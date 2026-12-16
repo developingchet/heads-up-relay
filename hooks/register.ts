@@ -57,7 +57,7 @@ type Receipt = 'summary' | 'expanded' | 'compact'
 
 const metrics = () => ({
   reads: 0, writes: 0, observed: 0, delivered: 0, repeated: 0, held: 0,
-  last: 'no note observed', lastDelivery: undefined as number | undefined,
+  rowsBeforeRequest: 0, last: 'no note observed', lastDelivery: undefined as number | undefined,
 })
 
 /** One main-loop model request, from its start until its stream ends or is aborted. */
@@ -79,8 +79,11 @@ type Relay = {
   readonly warned: Set<string>
   counters: ReturnType<typeof metrics>
   isStatusShown: boolean
-  lastSeen: string | undefined
-  awaitingOffer: { readonly line: string; readonly timer: Timer } | undefined
+  // Seen records have text but no turn ID. Scope reverse matches to
+  // this turn and conversation and consume each offer only once.
+  recentOffers: Set<string>
+  seenThisTurn: Set<string>
+  awaitingOffer: Map<string, Timer>
   /**
    * The reviewer's `sessions` writes, one after another: a write held for an
    * append is stored before any write the reviewer made after it, and before
@@ -495,17 +498,17 @@ function onSeen($: Engine, relay: Relay, value: unknown): void {
     return
   }
   const line = lastLine(value)
-  if (line === undefined || line === relay.lastSeen) return
-  relay.lastSeen = line
-
-  relay.awaitingOffer?.timer.cancel()
-  relay.awaitingOffer = {
-    line,
-    timer: $.clock.after(OFFER_WAIT_MS, () => {
-      relay.awaitingOffer = undefined
-      warn($, relay, 'offer-missing', `the reviewer showed a note this relay could not read: ${quoted(line)}`)
-    }),
-  }
+  if (line === undefined) return
+  const key = line.toLowerCase()
+  if (relay.seenThisTurn.has(key)) return
+  relay.seenThisTurn.add(key)
+  if (relay.recentOffers.delete(key) || relay.awaitingOffer.has(key)) return
+  const timer = $.clock.after(OFFER_WAIT_MS, () => {
+    if (relay.awaitingOffer.get(key) !== timer) return
+    relay.awaitingOffer.delete(key)
+    warn($, relay, 'offer-missing', 'the reviewer showed a note this relay could not read: ' + quoted(line))
+  })
+  relay.awaitingOffer.set(key, timer)
 }
 
 /**
@@ -516,13 +519,19 @@ function onSeen($: Engine, relay: Relay, value: unknown): void {
  */
 async function onSessions($: Engine, relay: Relay, value: unknown, signal: AbortSignal): Promise<unknown> {
   if (!hasOffer(value)) return value
+  const counters = relay.counters
   const sessionId = await sessionIdOf($, relay)
+  if (relay.counters !== counters || signal.aborted) return value
   const note = shownNote(value, sessionId)
   if (note === undefined || !Array.isArray(value)) return value
 
-  if (relay.awaitingOffer?.line.toLowerCase() === note.line.toLowerCase()) {
-    relay.awaitingOffer.timer.cancel()
-    relay.awaitingOffer = undefined
+  const key = note.line.toLowerCase()
+  const timer = relay.awaitingOffer.get(key)
+  if (timer) {
+    timer.cancel()
+    relay.awaitingOffer.delete(key)
+  } else if (!relay.handled.has(noteKey(sessionId, note)) && !relay.seenThisTurn.has(key)) {
+    relay.recentOffers.add(key)
   }
   const isForwarded = await forward($, relay, sessionId, note, signal)
   return isForwarded ? withoutView(value, sessionId) : value
@@ -546,8 +555,8 @@ async function observe($: Engine, relay: Relay, key: string, value: unknown, sig
  * appended to the next one.
  */
 async function forget($: Engine, relay: Relay): Promise<void> {
-  relay.awaitingOffer?.timer.cancel()
-  relay.awaitingOffer = undefined
+  for (const timer of relay.awaitingOffer.values()) timer.cancel()
+  relay.awaitingOffer.clear()
   relay.reply = undefined
   relay.sessionId = undefined
   relay.loadedAt = await timeNow($)
@@ -571,6 +580,7 @@ function startReply($: Engine, relay: Relay, step: Reply, signal: AbortSignal): 
   }
   const reply: Reply = { turnId: step.turnId, index: step.index }
   relay.reply = reply
+  relay.counters.rowsBeforeRequest = relay.counters.delivered
 
   const end = async (): Promise<void> => {
     signal.removeEventListener('abort', onAbort)
@@ -596,9 +606,10 @@ const receiptOf = (value: unknown): Receipt =>
 function resetConversation($: Engine, relay: Relay): void {
   relay.warned.clear()
   relay.counters = metrics()
-  relay.awaitingOffer?.timer.cancel()
-  relay.awaitingOffer = undefined
-  relay.lastSeen = undefined
+  for (const timer of relay.awaitingOffer.values()) timer.cancel()
+  relay.awaitingOffer.clear()
+  relay.recentOffers.clear()
+  relay.seenThisTurn.clear()
   relay.handled.clear()
   if (relay.isStatusShown) {
     relay.isStatusShown = false
@@ -618,8 +629,9 @@ export const register: Register = (on, options) => {
     warned: new Set(),
     counters: metrics(),
     isStatusShown: false,
-    lastSeen: undefined,
-    awaitingOffer: undefined,
+    recentOffers: new Set(),
+    seenThisTurn: new Set(),
+    awaitingOffer: new Map(),
     sessionsWrites: Promise.resolve(),
     loadedAt: undefined,
     sessionId: undefined,
@@ -627,6 +639,12 @@ export const register: Register = (on, options) => {
     heldChanges: Promise.resolve(),
     mayHold: true,
   }
+
+  on('turn.start', async (_, e, next) => {
+    relay.recentOffers.clear()
+    relay.seenThisTurn.clear()
+    return next(e)
+  })
 
   // Fires at each load of the module, a reload included. Notes an earlier
   // load held are appended when the next request ends, or, when the relay
@@ -646,8 +664,10 @@ export const register: Register = (on, options) => {
     const c = relay.counters
     const elapsed = c.lastDelivery === undefined || now === undefined ? null : Math.max(0, Math.floor((now - c.lastDelivery) / 1000))
     const activity = c.writes ? 'writes observed' : c.reads ? 'reads only' : 'not observed'
-    const pending = c.held + (relay.awaitingOffer ? 1 : 0)
+    const pending = c.held + relay.awaitingOffer.size
     const eligibility = c.observed ? 'offer observed' : 'unknown'
+    const nextRequest = !c.delivered ? 'no row accepted' : c.rowsBeforeRequest === c.delivered
+      ? 'later request observed' : 'unconfirmed'
     const compatibility = relay.isStatusShown ? 'warning' : c.delivered ? 'delivery observed' : 'unverified'
     const guidance = relay.isStatusShown ? 'Check the latest relay warning.'
       : mode === 'log' ? 'Transcript only. Automatic forwarding is disabled.'
@@ -656,7 +676,7 @@ export const register: Register = (on, options) => {
       : pending ? 'Waiting for a readable offer or the current reply to finish.'
       : 'Counters cover this conversation since the module loaded.'
     if (arg === 'json') return { text: JSON.stringify({
-      loaded: true, mode, receipt: relay.receipt, activity, eligibility, compatibility,
+      loaded: true, mode, receipt: relay.receipt, activity, eligibility, compatibility, nextRequest,
       ...c, pending, secondsSinceDelivery: elapsed, guidance,
     }) }
     return { text: [
@@ -664,6 +684,7 @@ export const register: Register = (on, options) => {
       `Receipt ${relay.receipt} · eligibility ${eligibility} · compatibility ${compatibility}`,
       guidance,
       `Notes observed ${c.observed} · forwarded ${c.delivered} · repeated offers ${c.repeated} · pending ${pending}`,
+      `After latest accepted row · ${nextRequest}`,
       `Last delivery ${elapsed === null ? 'unknown' : elapsed + 's ago'} · ${c.last}`,
     ].join('\n') }
   }).catch(() => ({ text: 'Relay status unavailable.' }))

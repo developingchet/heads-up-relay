@@ -108,9 +108,28 @@ function callSummary(block) {
   return `${block.name}${detail ? `: ${short(detail, 140)}` : ''}`
 }
 
-export function reactionsAfter(entries, start, maxSteps) {
+// Skip non-response runs once, even when many notes precede the same reply.
+// Never jump across an unreadable row or the next user prompt.
+export function reactionIndex(entries) {
+  const next = new Uint32Array(entries.length + 1)
+  next[entries.length] = entries.length
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const row = entries[i]
+    const stop = row.type === 'unreadable' || isTypedPrompt(row)
+    const reply = row.type === 'assistant' && !row.isSidechain && blocksOf(row).some(block =>
+      block.type === 'tool_use' || (block.type === 'text' && typeof block.text === 'string' && block.text.trim()))
+    next[i] = stop || reply ? i : next[i + 1]
+  }
+  return next
+}
+
+export function reactionsAfter(entries, start, maxSteps, next) {
   const lines = []
   for (let index = start + 1; index < entries.length; index++) {
+    if (next) {
+      index = next[index]
+      if (index >= entries.length) break
+    }
     const entry = entries[index]
     if (entry.type === 'unreadable') {
       lines.push('  [stopped at unreadable transcript row]')
@@ -146,12 +165,13 @@ function main(argv) {
   const notes = entries.flatMap((entry, index) => (isNote(entry) ? [index] : []))
 
   process.stdout.write(`${path}\n${notes.length} note(s) from ${RELAY}\n`)
+  const next = notes.length > 1 ? reactionIndex(entries) : undefined
   for (const index of notes) {
     const entry = entries[index]
     process.stdout.write(`\n== ${entry.timestamp ?? 'unstamped'} ${printable(entry.uuid ?? 'no uuid')}\n`)
     for (const line of noteText(entry).split('\n')) process.stdout.write(`  > ${line}\n`)
     process.stdout.write('  -- then:\n')
-    for (const line of reactionsAfter(entries, index, maxSteps)) process.stdout.write(`${line}\n`)
+    for (const line of reactionsAfter(entries, index, maxSteps, next)) process.stdout.write(`${line}\n`)
   }
 }
 

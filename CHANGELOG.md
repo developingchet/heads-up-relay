@@ -2,6 +2,9 @@
 
 ## 0.0.9 - 2026-12-15
 
+- Correlate reviewer writes in either order and report later request activity separately from row acceptance.
+- Index grouped notes and preserve the first response in transcript analysis.
+
 - Reset delivery warnings on conversation changes and expose content-free `/relay-status` diagnostics.
 - Add compact receipts, stop reaction attribution at malformed rows and group pending live checks.
 - Record reviewer activity on Claude Code 2.1.348. End-to-end delivery still needs a real offer.

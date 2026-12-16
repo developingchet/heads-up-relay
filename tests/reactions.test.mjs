@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isNote, noteText, parseEntry, reactionsAfter } from '../scripts/reactions.mjs'
+import { isNote, noteText, parseEntry, reactionsAfter, reactionIndex } from '../scripts/reactions.mjs'
 
 const HEADER = 'You should know side-agent observation (unverified). The person did not write or approve it.'
 const sent = body => `${HEADER}\n\n\`\`\`text\n${body}\n\`\`\``
@@ -61,4 +61,18 @@ test('a malformed row stops attribution and a long transcript never copies its s
   assert.deepEqual(reactionsAfter(entries, 0, 20), ['  [stopped at unreadable transcript row]'])
   assert.equal(parseEntry('{').type, 'unreadable')
   assert.equal(parseEntry('{"type":"assistant"}').type, 'assistant')
+})
+
+test('indexed bursts keep the first reply and respect every turn boundary', () => {
+  for (const boundary of [{ type: 'unreadable' }, { type: 'user', message: { content: 'next turn' } }]) {
+    const rows = [...Array(4000).fill(attachmentRow()), { type: 'assistant', message: { content: 'first' } },
+      boundary, { type: 'assistant', message: { content: 'later' } }]
+    const index = reactionIndex(rows)
+    for (const start of [0, 2000, 3999]) {
+      const actual = reactionsAfter(rows, start, 4, index)
+      assert.deepEqual(actual, reactionsAfter(rows, start, 4))
+      assert.equal(actual[0], '  says:  first')
+      assert.equal(actual.length, 2)
+    }
+  }
 })
