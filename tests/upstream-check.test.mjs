@@ -17,6 +17,8 @@ import {
   liveCheckBody,
   liveCheckIssueIn,
   liveCheckTitle,
+  MATRIX_TITLE,
+  matrixRow,
   needsIssue,
   parseResults,
   signatureOf,
@@ -154,9 +156,9 @@ test('the live check issue links the checklist and says whether the readable fac
   const guide = 'https://github.com/o/r/blob/HEAD/CONTRIBUTING.md#checking-a-release-in-a-live-session'
   const matched = liveCheckBody('2.1.339', '2.1.337', true, guide)
   assert.ok(matched.includes(`](${guide})`))
-  assert.match(matched, /match 2\.1\.337/)
-  assert.match(matched, /Live check: `2\.1\.339`$/)
-  assert.match(liveCheckBody('2.1.339', '2.1.337', false, guide), /in its own issue/)
+  assert.match(matched, /reference build is 2\.1\.337/)
+  assert.ok(matched.includes(matrixRow('2.1.339', true)))
+  assert.match(liveCheckBody('2.1.339', '2.1.337', false, guide), /inspect the separate change report/)
 })
 
 test('only issues the workflow opened are matched', () => {
@@ -175,4 +177,11 @@ test('the baseline names the release CI is pinned to', () => {
   const baseline = JSON.parse(readFileSync(new URL('../.github/reviewer-facts.json', import.meta.url), 'utf8'))
   const ci = JSON.parse(readFileSync(new URL('../.github/ci/package.json', import.meta.url), 'utf8'))
   assert.equal(baseline.release, ci.dependencies['@anthropic-ai/claude-code'])
+})
+
+test('checklists retain one entry per exact release and ignore lookalikes', () => {
+  const issue = { number: 7, state: 'OPEN', title: MATRIX_TITLE, author: BOT, body: matrixRow('2.1.347', true).replace('[ ]', '[x]') }
+  assert.equal(liveCheckIssueIn([issue], '2.1.347'), issue)
+  assert.equal(liveCheckIssueIn([issue], '2.1.34'), undefined)
+  assert.equal(liveCheckIssueIn([{ ...issue, author: {} }], '2.1.347'), undefined)
 })

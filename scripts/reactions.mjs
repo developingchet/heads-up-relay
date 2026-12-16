@@ -35,23 +35,22 @@ function transcriptPath(target) {
   throw new Error(`no transcript found for ${target}`)
 }
 
-function readEntries(path) {
-  return readFileSync(path, 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .flatMap(line => {
-      try {
-        return [JSON.parse(line)]
-      } catch {
-        return []
-      }
-    })
+export function parseEntry(line) {
+  try {
+    const row = JSON.parse(line)
+    if (row && typeof row.type === 'string') return row
+  } catch { /* An incomplete row may conceal the next typed prompt. */ }
+  return { type: 'unreadable' }
+}
+
+export function readEntries(path) {
+  return readFileSync(path, 'utf8').split('\n').filter(line => line.trim()).map(parseEntry)
 }
 
 const blocksOf = entry => {
   const content = entry?.message?.content
   if (typeof content === 'string') return [{ type: 'text', text: content }]
-  return Array.isArray(content) ? content : []
+  return Array.isArray(content) ? content.filter(block => block && typeof block === 'object') : []
 }
 
 /**
@@ -109,9 +108,33 @@ function callSummary(block) {
   return `${block.name}${detail ? `: ${short(detail, 140)}` : ''}`
 }
 
-function reactionsAfter(entries, start, maxSteps) {
+// Skip non-response runs once, even when many notes precede the same reply.
+// Never jump across an unreadable row or the next user prompt.
+export function reactionIndex(entries) {
+  const next = new Uint32Array(entries.length + 1)
+  next[entries.length] = entries.length
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const row = entries[i]
+    const stop = row.type === 'unreadable' || isTypedPrompt(row)
+    const reply = row.type === 'assistant' && !row.isSidechain && blocksOf(row).some(block =>
+      block.type === 'tool_use' || (block.type === 'text' && typeof block.text === 'string' && block.text.trim()))
+    next[i] = stop || reply ? i : next[i + 1]
+  }
+  return next
+}
+
+export function reactionsAfter(entries, start, maxSteps, next) {
   const lines = []
-  for (const entry of entries.slice(start + 1)) {
+  for (let index = start + 1; index < entries.length; index++) {
+    if (next) {
+      index = next[index]
+      if (index >= entries.length) break
+    }
+    const entry = entries[index]
+    if (entry.type === 'unreadable') {
+      lines.push('  [stopped at unreadable transcript row]')
+      return lines
+    }
     if (isTypedPrompt(entry)) {
       lines.push('  [turn ended: next typed prompt]')
       return lines
@@ -142,12 +165,13 @@ function main(argv) {
   const notes = entries.flatMap((entry, index) => (isNote(entry) ? [index] : []))
 
   process.stdout.write(`${path}\n${notes.length} note(s) from ${RELAY}\n`)
+  const next = notes.length > 1 ? reactionIndex(entries) : undefined
   for (const index of notes) {
     const entry = entries[index]
     process.stdout.write(`\n== ${entry.timestamp ?? 'unstamped'} ${printable(entry.uuid ?? 'no uuid')}\n`)
     for (const line of noteText(entry).split('\n')) process.stdout.write(`  > ${line}\n`)
     process.stdout.write('  -- then:\n')
-    for (const line of reactionsAfter(entries, index, maxSteps)) process.stdout.write(`${line}\n`)
+    for (const line of reactionsAfter(entries, index, maxSteps, next)) process.stdout.write(`${line}\n`)
   }
 }
 

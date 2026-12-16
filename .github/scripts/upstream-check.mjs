@@ -238,15 +238,10 @@ export const liveCheckTitle = version => `Claude Code ${version}${LIVE_TITLE_END
  */
 export const liveCheckBody = (version, checked, matched, guide) =>
   [
-    `Claude Code ${version} carries its hooks modules compiled, without their source, so the release check could not read how the You should know reviewer stores a note.`,
-    `It could compare only the names the relay reads from the reviewer's storage and the closing tags, ${
-      matched ? `and those match ${checked}, the release the relay is checked against.` : 'and what differs there is in its own issue.'
-    }`,
-    '',
-    `Check this release in a live session as [CONTRIBUTING.md describes](${guide}): the relay's receipt in the transcript, no relay warning, and the note in the next request.`,
-    'Close this issue once the check passes; if it does not, say here what you saw.',
-    '',
-    `Live check: \`${version}\``,
+    `Run the [live relay check](${guide}) on each listed release. Check a box only after observing delivery.`,
+    `The reference build is ${checked}. Automated checks cannot establish account eligibility or delivery.`,
+    'Keep this issue open until every release has been checked.', '',
+    matrixRow(version, matched), '',
   ].join('\n')
 
 /** Whether the workflow's own token opened the issue; anyone can copy a title and signature. */
@@ -379,9 +374,16 @@ const issueWith = async (repo, signature) =>
     issue => issue.title.endsWith(TITLE_END) && issue.body.includes(`Signature: \`${signature}\``),
   )
 
-/** The live check issue the workflow opened for `version`, open or closed. */
+export const MATRIX_TITLE = 'Claude Code live relay compatibility checklist'
+const matrixMarker = version => `<!-- relay-check:${version} -->`
+
+export const matrixRow = (version, matched) =>
+  `- [ ] ${version} — ${matched ? 'readable facts match' : 'inspect the separate change report'} ${matrixMarker(version)}`
+
+/** Existing per-release issues and checklist entries both count, open or closed. */
 export const liveCheckIssueIn = (issues, version) =>
-  issues.find(issue => isOwnIssue(issue) && issue.title === liveCheckTitle(version))
+  issues.find(issue => isOwnIssue(issue) && (issue.title === liveCheckTitle(version) ||
+    (issue.title === MATRIX_TITLE && issue.body?.includes(matrixMarker(version)))))
 
 const liveCheckIssue = async (repo, version) => liveCheckIssueIn(await retry(ATTEMPTS, () => ownIssues(repo)), version)
 
@@ -446,16 +448,25 @@ const assign = (repo, url, owner) => {
   if (assigned.status !== 0) warning(`could not assign ${url} to ${owner}: ${output(assigned).slice(-300)}`)
 }
 
-/**
- * Asks for a live check of a release whose build is compiled, once per
- * release: an issue already opened for it, open or closed, is left as it is.
- */
+/** Keep one pending checklist and preserve the completed checklists as history. */
 const recordLiveCheck = async ({ repo, owner, server }, { version, changed, failed }, checked) => {
   let known
   try {
-    known = await liveCheckIssue(repo, version)
+    const issues = await retry(ATTEMPTS, () => ownIssues(repo))
+    known = liveCheckIssueIn(issues, version)
+    if (!known) {
+      const active = issues.find(issue => issue.state === 'OPEN' && issue.title === MATRIX_TITLE)
+      const row = matrixRow(version, changed.length === 0 && failed.length === 0)
+      const file = join(WORK, `live-check-issue-${version}.md`)
+      if (active) {
+        writeFileSync(file, `${active.body.trimEnd()}\n${row}\n`)
+        await retry(ATTEMPTS, () => must('gh', ['issue', 'edit', String(active.number), '-R', repo, '--body-file', file]))
+        summary(`Claude Code ${version}: added to checklist #${active.number}.`)
+        return
+      }
+    }
   } catch (error) {
-    warning(`could not list this repository's issues for Claude Code ${version}; the next run tries again (${error.message})`)
+    warning(`could not update the live checklist for Claude Code ${version}. The next run tries again (${error.message})`)
     return
   }
   if (known) {
@@ -465,7 +476,7 @@ const recordLiveCheck = async ({ repo, owner, server }, { version, changed, fail
   const file = join(WORK, `live-check-issue-${version}.md`)
   const guide = `${server}/${repo}/blob/HEAD/${LIVE_GUIDE}`
   writeFileSync(file, liveCheckBody(version, checked, changed.length === 0 && failed.length === 0, guide))
-  const url = await createIssue(repo, liveCheckTitle(version), file, () => liveCheckIssue(repo, version))
+  const url = await createIssue(repo, MATRIX_TITLE, file, () => liveCheckIssue(repo, version))
   summary(`Claude Code ${version}: opened ${url} for its live check`)
   assign(repo, url, owner)
 }

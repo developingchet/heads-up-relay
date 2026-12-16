@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.9 - 2026-12-16
+
+- Correlate reviewer writes in either order and report later request activity separately from row acceptance.
+- Index grouped notes and preserve the first response in transcript analysis.
+
+- Reset delivery warnings on conversation changes and expose content-free `/relay-status` diagnostics.
+- Add compact receipts, stop reaction attribution at malformed rows and group pending live checks.
+- Verify genuine reviewer delivery and verbatim recall in interactive Claude Code 2.1.345, 2.1.347, 2.1.348 and 2.1.349 sessions on Windows.
+
 ## 0.0.8 - 2026-12-08
 
 - `scripts/reactions.mjs` finds notes again. Claude Code 2.1.326 and later record a relayed note as an

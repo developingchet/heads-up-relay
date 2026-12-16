@@ -8,8 +8,8 @@ name: Upstream releases
 # to the repository owner; the same change in later releases is added to that
 # issue without a notification, and closing the issue accepts the change. A
 # release whose build carries its hooks modules compiled shows only some of
-# those facts, so it also opens an issue of its own asking for the live check
-# in CONTRIBUTING.md, once per release. Network and API errors are warnings,
+# those facts, so the shared compatibility checklist records
+# the live check in CONTRIBUTING.md once per release. Network and API errors are warnings,
 # so a run fails only when it found a change or a compiled release and could
 # not open an issue for it.
 #
