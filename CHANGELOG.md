@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.10 - 2026-12-20
 
 - Accept the reviewer store keys `lastShownAt` and `unusedInARow`. Claude Code 2.1.341 and later write
   them, so a session on those builds could log an unknown-key warning and set the status line to
