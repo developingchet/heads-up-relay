@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.10 - 2026-12-20
+
+- Accept the reviewer store keys `lastShownAt` and `unusedInARow`. Claude Code 2.1.341 and later write
+  them, so a session on those builds could log an unknown-key warning and set the status line to
+  `notes not forwarded` although notes were still delivered.
+
 ## 0.0.9 - 2026-12-16
 
 - Correlate reviewer writes in either order and report later request activity separately from row acceptance.

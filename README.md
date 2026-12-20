@@ -238,7 +238,7 @@ in a session picks up the change.
 
 ## Compatibility
 
-Claude Code 2.1.337 remains the reviewer comparison baseline for relay 0.0.9. The relay reads the reviewer's private storage,
+Claude Code 2.1.337 remains the reviewer comparison baseline for relay 0.0.10. The relay reads the reviewer's private storage,
 which is not a published interface, so a later release can break it; see
 [How it reads the notes](#how-it-reads-the-notes) for the warnings it gives when that happens, and
 [Release checks](#release-checks) for how each new release is checked here.
@@ -251,9 +251,11 @@ to a single `plugin_note` attachment and the next model request, with no Relay w
 without being shown the note, Claude quoted it verbatim without tools. This confirms that Claude
 received the observation. Claude can still reach its own conclusion or decide that no change is needed.
 
-The shared reviewer store already contained `lastShownAt` and `unusedInARow`. Neither caused
-a warning during the observed deliveries. These checks cover the listed builds on an eligible
-account. They do not establish a new comparison baseline.
+From 2.1.341 the reviewer also writes the counters `lastShownAt` and `unusedInARow`, and from
+2.1.353 the build no longer holds `typedPastInARow` or `looksToSkip`. Relay 0.0.9 did not know the
+new keys and logged `the reviewer wrote a store key this relay does not know ("lastShownAt")` on
+those builds without affecting delivery; the relay now accepts both. These checks cover the listed
+builds on an eligible account. They do not establish a new comparison baseline.
 
 ### Live verification still needed
 
