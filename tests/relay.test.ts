@@ -1355,6 +1355,16 @@ test('an unknown reviewer store key raises a visible warning once', { plugins: [
   expect(seen.transcript[0]).toContain('"notes"')
 })
 
+test('the reviewer counters of earlier and later releases raise no warning', { plugins: [reviewer()] }, async ($, on) => {
+  const seen = engine(on)
+  const counters = ['known', 'typedPastInARow', 'looksToSkip', 'lastShownAt', 'unusedInARow']
+
+  await $.turn.start(review(counters.map((key, value) => ({ key, value })), 't1'))
+
+  expect(seen.transcript).toEqual([])
+  expect(seen.status).toEqual([])
+})
+
 const noteOf = (line: string, explanation = '') =>
   shownNote([{ id: 's', tag: 'Heads up', offeredTurn: 't', view: { kind: 'offer', line, explanation, shownAt: 1 } }], 's')
 

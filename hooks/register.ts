@@ -20,6 +20,9 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'known',
   'typedPastInARow',
   'looksToSkip',
+  // Counters the reviewer writes from Claude Code 2.1.341; earlier builds write the two above.
+  'lastShownAt',
+  'unusedInARow',
 ])
 
 /** How long a note recorded in `seen` may go without a readable offer. */
