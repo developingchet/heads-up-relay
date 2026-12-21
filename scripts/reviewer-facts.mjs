@@ -36,14 +36,15 @@ const SEARCH_SPAN = 1_000_000
 
 /**
  * The names the relay reads from the reviewer's storage (`hooks/note.ts`, and
- * the store keys `hooks/register.ts` knows), and the reviewer's own name. A
+ * the two store keys used for delivery), and the reviewer's own name. A
  * build holds each as a string whether its modules are source or compiled, so
  * one the build lacks was renamed or dropped; one it holds may still be used
  * elsewhere, so this reads only absence.
  */
 const RELIED_ON_NAMES = [
   REVIEWER,
-  'sessions', 'seen', 'known', 'typedPastInARow', 'looksToSkip',
+  // Other known keys pass through unchanged. Their absence cannot stop delivery.
+  'sessions', 'seen',
   'offeredTurn', 'tag', 'view',
   'kind', 'offer', 'line', 'explanation', 'shownAt',
 ]

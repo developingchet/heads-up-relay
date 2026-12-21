@@ -115,7 +115,18 @@ test('a source build against a compiled baseline is reported', () => {
 test('a relied-on name a build drops is reported, compiled or not', () => {
   const compiled = reviewerFacts(POOL([...NAMES, 'sentAt'].filter(name => name !== 'shownAt')))
   assert.deepEqual(differences(reviewerFacts(POOL(NAMES)), compiled), ['missingNames: [] in the baseline, ["shownAt"] in this build'])
-  assert.deepEqual(missingNames(build().replaceAll('typedPastInARow', 'typedAhead')), ['typedPastInARow'])
+  assert.deepEqual(missingNames(build().replaceAll('offeredTurn', 'offerId')), ['offeredTurn'])
+})
+
+test('compiled builds may omit pass-through counters but still need both delivery keys', () => {
+  const current = NAMES.filter(name => !['typedPastInARow', 'looksToSkip', 'known'].includes(name))
+  assert.deepEqual(differences(BASE, reviewerFacts(POOL(current))), [])
+  for (const key of ['sessions', 'seen']) {
+    assert.deepEqual(missingNames(POOL(current.filter(name => name !== key))), [key])
+  }
+  // A source build still exposes the full set of store operations.
+  assert.ok(differences(BASE, reviewerFacts(build().replaceAll('typedPastInARow', 'typedAhead')))
+    .some(line => line.startsWith('storeKeys:')))
 })
 
 test('renamed variables, reordered keys and other quotes compare equal', () => {

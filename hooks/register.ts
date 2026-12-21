@@ -642,9 +642,13 @@ export const register: Register = (on, options) => {
     mayHold: true,
   }
 
+  // A subagent's turn starts while the main one runs, possibly between the
+  // reviewer's two writes of a note, so it leaves their matching alone.
   on('turn.start', async (_, e, next) => {
-    relay.recentOffers.clear()
-    relay.seenThisTurn.clear()
+    if (e.agentId === undefined) {
+      relay.recentOffers.clear()
+      relay.seenThisTurn.clear()
+    }
     return next(e)
   })
 
