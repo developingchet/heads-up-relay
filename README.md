@@ -251,8 +251,8 @@ to a single `plugin_note` attachment and the next model request, with no Relay w
 without being shown the note, Claude quoted it verbatim without tools. This confirms that Claude
 received the observation. Claude can still reach its own conclusion or decide that no change is needed.
 
-From 2.1.341 the reviewer also writes the counters `lastShownAt` and `unusedInARow`, and from
-2.1.353 the build no longer holds `typedPastInARow` or `looksToSkip`. Relay 0.0.9 did not know the
+From 2.1.341 the reviewer writes the counters `lastShownAt` and `unusedInARow`, and the build no longer holds
+`typedPastInARow` or `looksToSkip`. Relay 0.0.9 did not know the
 new keys and logged `the reviewer wrote a store key this relay does not know ("lastShownAt")` on
 those builds without affecting delivery; the relay now accepts both. These checks cover the listed
 builds on an eligible account. They do not establish a new comparison baseline.
@@ -489,8 +489,9 @@ The reviewer is built into Claude Code, so it changes only when Claude Code does
   a note's escaping would keep as written (only new ones count); only names that survive minification are
   read, so a rebuild compares equal;
 - in a build that carries its hooks modules compiled instead of as source, as 2.1.339 does, reads only
-  whether the build still holds each name the relay reads from the reviewer's storage, and the closing tags,
-  and compares only those, even with a baseline read from source; the run's summary says so. A build that
+  whether the build still holds each name the relay reads from the reviewer's storage (the reviewer's own,
+  the `sessions` and `seen` keys and the fields of a stored note; the counters it only passes through are not
+  looked for), and the closing tags, and compares only those, even with a baseline read from source; the run's summary says so. A build that
   carries the source again, against a baseline from a compiled build, is reported as a difference;
 - runs `claude plugin validate .` and `claude plugin test .` with that release, giving the tests a second run
   before a failure counts.
