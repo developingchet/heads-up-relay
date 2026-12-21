@@ -10,6 +10,7 @@
   "keywords": ["you-should-know", "heads-up", "context", "reviewer"],
   "icon": "./.claude-plugin/icon.png",
   "types": "./types/index.d.ts",
+  "engines": { "claude-code": ">=2.1.287" },
   "documentationUrl": "https://github.com/developingchet/heads-up-relay#readme",
   "supportUrl": "https://github.com/developingchet/heads-up-relay/issues",
   "userConfig": {
