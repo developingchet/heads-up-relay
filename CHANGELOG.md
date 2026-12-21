@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 - 2026-12-21
+
+- The release check no longer reports a compiled build that drops `known`, `typedPastInARow` or
+  `looksToSkip`. The relay passes these reviewer counters through without reading them, so Claude Code 2.1.341
+  and later were listed as changing something the relay relies on.
+- A subagent that starts between the reviewer's offer of a note and its `seen` record no longer causes a
+  warning that the note could not be read.
+- The manifest declares the Claude Code floor the README states, 2.1.287 or later.
+
 ## 0.0.10 - 2026-12-20
 
 - Accept the reviewer store keys `lastShownAt` and `unusedInARow`. Claude Code 2.1.341 and later write

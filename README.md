@@ -238,7 +238,7 @@ in a session picks up the change.
 
 ## Compatibility
 
-Claude Code 2.1.337 remains the reviewer comparison baseline for relay 0.0.10. The relay reads the reviewer's private storage,
+Claude Code 2.1.337 remains the reviewer comparison baseline for relay 0.1.0. The relay reads the reviewer's private storage,
 which is not a published interface, so a later release can break it; see
 [How it reads the notes](#how-it-reads-the-notes) for the warnings it gives when that happens, and
 [Release checks](#release-checks) for how each new release is checked here.
