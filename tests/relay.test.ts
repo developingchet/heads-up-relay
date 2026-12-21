@@ -1546,6 +1546,17 @@ test('an earlier offer cannot mask a missing payload for the same text in a new 
   expect(seen.status.at(-1)).toContain('notes not forwarded')
 })
 
+test('a subagent that starts between an offer and its seen record raises no warning', { plugins: [reviewer()] }, async ($, on) => {
+  const seen = engine(on)
+  mock.session(on)
+  const clock = mock.clock(on, { now: 0 })
+  await $.session.start(START)
+  await $.turn.start(review([offer(LINE, 't1')], 't1'))
+  await $.turn.start({ ...review([{ key: 'seen', value: [LINE] }], 'a1'), agentId: 'agent-1' })
+  await clock.advance(11000)
+  expect(seen.status).toEqual([])
+})
+
 test('only a later main request advances the accepted row indicator', { plugins: [reviewer()] }, async ($, on) => {
   engine(on)
   mock.session(on)
