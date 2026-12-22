@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".claude-plugin/icon.png" alt="heads-up-relay logo: a heads-up note carried by an arrow into the conversation" width="160">
+  <img src=".github/logo.webp" width="176" alt="A paper plane delivering a note to a conversation">
 </p>
 
 # heads-up-relay
